@@ -1,0 +1,413 @@
+Perform Git operations to commit, push, merge branches, and create
+a pull request on GitHub.
+Git GitHub
+STEP 1 – INITIALISE REPO & FIRST COMMIT
+BASH copy
+# Initialise a local repository
+git init myproject
+cd myproject
+# Create a file and make the first commit
+echo "# My DevOps Project" > README.md
+git add README.md
+git commit -m "Initial commit: add README"
+STEP 2 – CREATE A FEATURE BRANCH & MAKE CHANGES
+BASH copy
+git checkout -b feature/hello
+24CS2019 · DEVOPS LABORATORY
+End Semester Practical Answers
+Division of Computer Science & Engineering · Karunya Institute of Technology and Sciences
+Git & GitHub Docker Flask / Python Jenkins in Docker GitHub Actions
+Kubernetes / kubectl
+echo "Hello from feature branch" > hello.txt
+git add hello.txt
+git commit -m "feat: add hello.txt"
+STEP 3 – PUSH TO GITHUB & OPEN PULL REQUEST
+BASH
+# Connect to remote (first time only)
+git remote add origin https://github.com/<username>/myproject.git
+git push -u origin feature/hello
+ℹ 
+On GitHub → go to your repo → click Compare & pull request → add a description
+→ click Create pull request.
+STEP 4 – MERGE & PUSH MAIN
+BASH
+git checkout main
+git merge feature/hello
+git push origin main
+git log --oneline --graph
+APP.PY
+PYTHON
+Docker
+Flask
+copy
+copy
+Q 02 Containerise a Flask application using Docker and deploy the image
+to Docker Hub.
+Docker Hub
+from flask import Flask
+app = Flask(__name__)
+@app.route('/')
+def home():
+return "Hello from Dockerised Flask!"
+copy
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+REQUIREMENTS.TXT
+TEXT copy
+flask
+DOCKERFILE
+DOCKERFILE copy
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY . .
+EXPOSE 5000
+CMD ["python", "app.py"]
+BUILD, RUN & PUSH TO DOCKER HUB
+BASH copy
+# Build
+docker build -t <dockerhub-username>/flask-app:latest .
+# Test locally → visit http://localhost:5000
+docker run -d -p 5000:5000 <dockerhub-username>/flask-app:latest
+# Login and push
+docker login
+docker push <dockerhub-username>/flask-app:latest
+✓EXPECTED OUTPUT
+✅ 
+Browser shows Hello from Dockerised Flask! — Image visible on Docker Hub under
+your repository.
+Q 03 Develop and demonstrate a simple monolithic application model
+using Python or Flask.
+Python
+Flask
+📖 
+A monolithic app bundles all features — UI, business logic, and data — into a single
+deployable unit. Below is a Student CRUD REST API in Flask.
+APP.PY – COMPLETE MONOLITHIC APP
+PYTHON
+from flask import Flask, request, jsonify
+app = Flask(__name__)
+students = {}
+next_id = 1
+@app.route('/students', methods=['GET'])
+def get_students():
+return jsonify(list(students.values()))
+@app.route('/students', methods=['POST'])
+copy
+def add_student():
+global next_id
+data = request.get_json()
+student = {'id': next_id, 'name': data['name'], 'roll': data['roll']}
+students[next_id] = student
+next_id += 1
+return jsonify(student), 201
+@app.route('/students/<int:sid>', methods=['DELETE'])
+def delete_student(sid):
+students.pop(sid, None)
+return jsonify({'msg': 'Deleted'})
+if __name__ == '__main__':
+app.run(debug=True)
+RUN & TEST WITH CURL
+BASH
+pip install flask
+python app.py
+# Add a student
+curl -X POST http://localhost:5000/students \-H "Content-Type: application/json" \-d '{"name":"Alice","roll":"CS001"}'
+# List all students
+curl http://localhost:5000/students
+Q 04 Create a CI pipeline using GitHub Actions to build and push a Docker
+image of a Python app to Docker Hub.
+GitHub Actions
+Docker
+STEP 1 – ADD SECRETS TO GITHUB REPO
+YAML
+on:
+copy
+Python
+🔐 
+Repo → Settings → Secrets and variables → Actions → New repository secret:
+DOCKER_USERNAME — your Docker Hub username
+DOCKER_PASSWORD — your Docker Hub access token
+.GITHUB/WORKFLOWS/DOCKER-PUBLISH.YML
+name: Build and Push Docker Image
+push:
+branches: [ main ]
+copy
+jobs:
+build-push:
+runs-on: ubuntu-latest
+steps:- name: Checkout code
+uses: actions/checkout@v3- name: Log in to Docker Hub
+uses: docker/login-action@v3
+with:
+username: ${{ secrets.DOCKER_USERNAME }}
+password: ${{ secrets.DOCKER_PASSWORD }}- name: Build Docker image
+run: docker build -t ${{ secrets.DOCKER_USERNAME }}/python-app:lates- name: Push to Docker Hub
+run: docker push ${{ secrets.DOCKER_USERNAME }}/python-app:latest
+✓ EXPECTED OUTPUT
+✅ 
+Every push to main triggers a green workflow run in the Actions tab and the image
+appears on Docker Hub.
+BASH
+Jenkins
+Docker
+Q 05 Configure a Jenkins pipeline to automate the building and
+deployment of a Dockerized application from GitHub.
+GitHub
+🐳 
+Jenkins runs inside Docker — no Java installation needed on the host. The Docker
+socket is mounted so Jenkins can build and push images directly.
+STEP 1 – START JENKINS CONTAINER
+# Create a persistent volume for Jenkins data
+copy
+docker volume create jenkins-data
+# Run Jenkins (mounts Docker socket so it can build images)
+docker run -d \
+  --name jenkins \
+  -p 8080:8080 -p 50000:50000 \
+  -v jenkins-data:/var/jenkins_home \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  jenkins/jenkins:lts
+# Get the initial admin password
+docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+ℹ
+Open http://localhost:8080, paste the password, install suggested plugins, then
+install the Docker Pipeline Plugin from Manage Plugins.
+STEP 2 – INSTALL DOCKER CLI INSIDE JENKINS CONTAINER
+BASH copy
+docker exec -u root jenkins bash -c \
+  "apt-get update && apt-get install -y docker.io"
+STEP 3 – JENKINSFILE (PLACE IN ROOT OF GITHUB REPO)
+GROOVY copy
+pipeline {
+    agent any
+    environment {
+        IMAGE_NAME      = "myapp"
+        DOCKER_HUB_USER = "<your-dockerhub-username>"
+    }
+    stages {
+        stage('Clone') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/<username>/<repo>.git'
+            }
+        }
+        stage('Build Image') {
+            steps {
+                sh 'docker build -t $DOCKER_HUB_USER/$IMAGE_NAME:latest .'
+            }
+        }
+        stage('Push to Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                      echo $DOCKER_PASS | docker login -u $DOCKER_USER --pas
+                      docker push $DOCKER_HUB_USER/$IMAGE_NAME:latest
+                    '''
+                }
+            }
+        }
+        stage('Deploy') {
+            steps {
+                sh 'docker run -d -p 5000:5000 $DOCKER_HUB_USER/$IMAGE_NAME:
+            }
+        }
+    }
+}
+STEP 4 – JENKINS PIPELINE SETUP
+⚙
+1. Jenkins → New Item → Pipeline
+2. Pipeline section → Pipeline script from SCM → Git → enter repo URL
+3. Manage Jenkins → Credentials → Add Docker Hub credentials with ID
+dockerhub-creds
+4. Click Build Now
+Q 06 Use kubectl commands to create, scale, and manage Kubernetes
+resources like pods and deployments.
+Kubernetes kubectl
+STEP 1 – CREATE A DEPLOYMENT
+BASH copy
+kubectl create deployment myapp --image=nginx:latest
+kubectl get deployments
+kubectl get pods
+STEP 2 – SCALE THE DEPLOYMENT
+BASH copy
+# Scale up to 3 replicas
+kubectl scale deployment myapp --replicas=3
+kubectl get pods
+# Scale back down
+kubectl scale deployment myapp --replicas=1
+STEP 3 – EXPOSE, INSPECT & CLEAN UP
+BASH copy
+kubectl expose deployment myapp --port=80 --type=NodePort
+kubectl get services
+kubectl describe pod <pod-name>
+kubectl logs <pod-name>
+# Clean up
+kubectl delete deployment myapp
+kubectl delete service myapp
+STEP 4 – USING A YAML MANIFEST (DEPLOYMENT.YAML)
+YAML copy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: myapp
+  template:
+metadata:
+labels:
+app: myapp
+spec:
+containers:- name: myapp
+image: nginx:latest
+ports:- containerPort: 80
+BASH
+kubectl apply -f deployment.yaml
+kubectl get all
+Q 07 Create a GitHub Actions pipeline to automatically build and push a
+Docker image of a Python app to Docker Hub.
+GitHub Actions
+Docker Buildx.
+Docker
+Python
+.GITHUB/WORKFLOWS/BUILD-PUSH.YML
+YAML
+name: Docker Build & Push
+on:
+push:
+branches: [ main ]
+pull_request:
+branches: [ main ]
+copy
+💡 
+Uses the official docker/build-push-action for best-practice multi-platform builds with
+copy
+jobs:
+docker:
+runs-on: ubuntu-latest
+steps:- uses: actions/checkout@v3
+- name: Set up Docker Buildx
+uses: docker/setup-buildx-action@v3- name: Login to Docker Hub
+uses: docker/login-action@v3
+with:
+username: ${{ secrets.DOCKER_USERNAME }}
+password: ${{ secrets.DOCKER_PASSWORD }}- name: Build and push
+uses: docker/build-push-action@v5
+with:
+context: .
+push: true
+tags: ${{ secrets.DOCKER_USERNAME }}/python-app:latest
+Q 08 Containerise a Flask application using Docker.
+Docker
+(that's Q2).
+APP.PY
+PYTHON
+Flask
+from flask import Flask
+app = Flask(__name__)
+ℹ 
+This question focuses only on containerisation — no push to Docker Hub required
+@app.route('/')
+def index():
+return "<h1>Flask app running in Docker!</h1>"
+if __name__ == '__main__':
+app.run(host='0.0.0.0', port=5000)
+DOCKERFILE
+copy
+DOCKERFILE
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 5000
+CMD ["python", "app.py"]
+BUILD & RUN
+BASH
+docker build -t flask-container .
+docker run -d -p 5000:5000 --name myflask flask-container
+docker ps
+# Visit http://localhost:5000
+Git
+GitHub
+STEP 1 – CLONE
+BASH
+cd <repo-name>
+BASH
+copy
+copy
+Q 09 Clone a GitHub repository, modify a file and push the changes back
+to the repository.
+git clone https://github.com/<username>/<repo-name>.git
+STEP 2 – MODIFY A FILE
+echo "Updated content" >> README.md
+cat README.md
+git diff
+copy
+copy
+STEP 3 – COMMIT & PUSH
+BASH
+git add README.md
+git commit -m "docs: update README with new content"
+git push origin main
+git log --oneline -3
+copy
+Q 10 Configure a GitHub Actions workflow to automatically build and test a
+Python application.
+GitHub Actions
+APP.PY
+PYTHON
+def add(a, b):
+return a + b
+Python
+def greet(name):
+return f"Hello, {name}!"
+TEST_APP.PY
+PYTHON
+from app import add, greet
+def test_add():
+assert add(2, 3) == 5
+pytest
+TEXT
+def test_greet():
+assert greet("World") == "Hello, World!"
+REQUIREMENTS.TXT
+copy
+copy
+copy
+pytest
+.GITHUB/WORKFLOWS/PYTHON-TEST.YML
+YAML copy
+name: Python Build & Test
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest test_app.py -v
+✓EXPECTED OUTPUT
+✅
+GitHub Actions shows 2 passed with green checkmarks. Every push to main
+automatically runs the tests.
+↑ back to top
+24CS2019 – DevOps Laboratory  ·  Karunya Institute of Technology and Sciences  ·  Division of Computer Science
